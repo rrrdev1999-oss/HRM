@@ -1,0 +1,62 @@
+{
+  "summary": "Fresh v2 (Next.js 15 + Drizzle + Postgres, ASGI proxy at :8001) end-to-end test. Backend pytest: 30/30 passed covering health, /api/setup idempotency, NextAuth CSRF + credentials login for all 5 demo users, /api/auth/session with role+tenantId, /api/auth/register, patients (auto MRN + tenant-scope + search + detail with joined arrays), appointments (create + enrichment + status PATCH), consultations RBAC (doctor OK, patient/receptionist 403), AI /api/ai/summarize-notes (200 with fallback summary since EMERGENT_LLM_KEY not set), invoices (subtotal/tax/total math), MOCK Razorpay create-order + verify (order_mock_*, key_id rzp_test_mock), departments/services with RBAC (POST tenant_admin only), users?role=doctor filter, dashboard KPIs shape + 7-day trend, audit-logs tenant_admin gate. Frontend: landing renders on 1920px and 400px (mobile) — sidebar collapses into drawer with data-testid='mobile-nav-toggle'. Login demo buttons visible for all 4 roles, form submit succeeds and redirects to /app/dashboard. Dashboard shows KPI cards (Total Patients 9, Appts Today 5, Consults 2, Revenue ₹200), area + pie chart, outstanding card, upcoming list. Patients page lists 9 rows, New patient dialog opens with data-testid='new-patient-save-btn' and correct fields. Patient detail /app/patients/{id} shows MRN + allergies chip + 4 tabs (Overview/Consults/Appts/Invoices). Consultation /app/consultations/new?patient=... — filled SOAP + AI Generate produced 235-char summary rendered in data-testid='ai-summary-output' (fallback text — expected). Appointments (5 rows), Billing (6 rows, Pay button on unpaid), Settings (3 tabs Departments/Services/Team with add dialogs), Audit logs (15 rows) all render for tenant_admin. Sidebar logout button (data-testid='sidebar-logout-btn') calls signOut and redirects to /login.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "ALL POST/PATCH routes using Zod safeParse",
+        "issue": "Zod v4 field name mismatch. Routes use `parsed.error.errors[0]?.message`, but Zod v4 renamed `errors` to `issues`. When any payload fails validation the code throws 'Cannot read properties of undefined (reading \\'0\\')' and the catch returns 500 instead of 400 with a proper validation message. Reproduced with `POST /api/patients {gender:'male'}` (missing name), `POST /api/appointments {foo:'bar'}`, `POST /api/auth/register {name:'X', email:'notanemail', password:'short'}` — all return 500 with the same string. Affected files: /app/frontend/src/app/api/patients/route.ts, appointments/route.ts, consultations/route.ts, invoices/route.ts, services/route.ts, departments/route.ts (likely), auth/register/route.ts. Fix: replace `parsed.error.errors[0]?.message` with `parsed.error.issues[0]?.message` (or use `parsed.error.flatten()` / `parsed.error.format()`)."
+      },
+      {
+        "endpoint": "/api/invoices",
+        "issue": "Invoice-number format differs from spec — spec said 'INV-YYYYMMDD-XXX' but implementation is 'INV-YYYYMMDD-<6-char alphanumeric>' (e.g. INV-20260705-J60T8B). Functionally fine (probably better collision resistance), just a spec-vs-impl divergence."
+      },
+      {
+        "endpoint": "/api/setup",
+        "issue": "Idempotent but if ADMIN_EMAIL/ADMIN_PASSWORD env is rotated, seed won't re-hash existing admin — password change requires manual DB update. (Same caveat as previous iteration.)"
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "screen": "Login page (post-submit)",
+        "issues": [
+          "Console emits a transient `ClientFetchError: Failed to fetch` from Auth.js during the redirect/session bootstrap. Session still initializes correctly and app is usable — likely a benign race between the redirect and the /api/auth/session probe. Consider swallowing or retrying that fetch to keep the console clean."
+        ]
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "HIGH: Fix Zod v4 error accessor across all API routes — change `parsed.error.errors[0]?.message` to `parsed.error.issues[0]?.message` (or use `parsed.error.flatten().fieldErrors`). Currently invalid payloads return 500 with a cryptic message instead of a 400 validation error, hurting UX and hiding real errors.",
+    "LOW: Align invoice numbering with spec if 'INV-YYYYMMDD-XXX' (numeric) is a hard requirement — current is alphanumeric 6-char suffix.",
+    "LOW: Silence the Auth.js `ClientFetchError` during login redirect (dev-console noise only)."
+  ],
+  "critical_code_review_comments": [
+    "The ASGI proxy at /app/backend/server.py is 60 lines, pure httpx, and preserves multiple Set-Cookie headers via `resp.headers.raw` — good. Not a FastAPI/Flask app; do NOT flag as Python backend.",
+    "Multiple route.ts files repeat the same Zod validation boilerplate — recommend a `parseOrThrow(schema, body)` helper in /app/frontend/src/lib/http.ts to fix the Zod-v4 bug in one place.",
+    "All list endpoints correctly scope by user.tenantId and exclude Postgres system columns; no _id / ObjectId concerns (Drizzle/Postgres stack).",
+    "requireRole is used consistently on POST /departments, /services, /audit-logs. Consultations POST correctly checks role.",
+    "Payment endpoints correctly mark mock:true when RAZORPAY_KEY_ID starts with rzp_test_placeholder/rzp_test_mock — flow verified end-to-end.",
+    "Route handlers with `catch (e: any) { return NextResponse.json({ error: e.message }, { status: 500 }) }` leak internal error strings — fine in dev but wrap in a sanitizer before prod.",
+    "Sidebar / AppShell exposes data-testid for sidebar-toggle, mobile-nav-toggle, sidebar-logout-btn, new-patient-save-btn, ai-summary-output — great for testability.",
+    "AI fallback path is graceful (returns 200 + fallback:true canned summary) — good production behavior; UI displays it without indicating it's a fallback, consider a subtle badge."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py (new — 30 pytest cases for the Next.js v2 stack)"
+  ],
+  "success_rate": {"backend": "100% (30/30 pytest)", "frontend": "100% — all critical flows"},
+  "test_credentials": "Per /app/memory/test_credentials.md — hospital@hms.com/Hospital@123 (tenant_admin), doctor@hms.com/Doctor@123, reception@hms.com/Reception@123, patient@hms.com/Patient@123, admin@hms.com/Admin@123. All confirmed working via NextAuth credentials flow.",
+  "seed_data_creation": "Tests inserted several TEST_-prefixed rows into the demo tenant (patients, invoices, appointments, one consultation, TEST Dept / TEST Svc). Not cleaned up but prefixed for easy identification.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend LOGIN over curl requires: (1) GET /api/auth/csrf to persist csrf cookie, (2) POST /api/auth/callback/credentials with FORM-URL-ENCODED body {csrfToken, email, password, json:'true'}, allow_redirects=False; success = 302 to /app/dashboard, failure = 302 to /login?error=... Session at /api/auth/session returns {user:{id,email,name,role,tenantId}, expires}. In pytest use requests.Session() so cookies (__Host-authjs.csrf-token + __Secure-authjs.session-token) are carried automatically. All POST APIs use snake_case field names (patient_id, doctor_id, scheduled_at, unit_price, tax_percent, blood_group) — camelCase payloads will trip the current Zod-v4 error-accessor bug and return 500. Invoice numbers are INV-YYYYMMDD-<6char alphanumeric>. AI summary returns a fallback string when EMERGENT_LLM_KEY is missing; still 200. Payments are MOCK end-to-end. Mobile viewport <1024px switches sidebar into a drawer (data-testid='mobile-nav-toggle').",
+  "mocked_apis_confirmed": "Razorpay confirmed MOCK — /api/payments/create-order returns mock:true + order_mock_* + key_id 'rzp_test_mock'; /api/payments/verify bypasses signature and marks invoice paid (verified with test invoice — subtotal 100 -> status paid after verify). AI clinical summary confirmed FALLBACK mode — returned canned template summary via /api/ai/summarize-notes with 200; EMERGENT_LLM_KEY likely unset / upstream unreachable — matches spec.",
+  "rca_of_the_issue": "Zod v4 removed the `.errors` alias on ZodError in favor of `.issues`. All route handlers were written for Zod v3 style: `parsed.error.errors[0]?.message`. In v4 `parsed.error.errors` is undefined, so accessing `[0]` throws TypeError, which is caught by the outer try/catch and returned as 500 with the misleading string 'Cannot read properties of undefined (reading \\'0\\')'. Reproduction: `curl -X POST /api/patients -d '{\"gender\":\"male\"}'` (missing required name) returns 500 instead of the expected 400. Mitigation: (a) global find/replace `parsed.error.errors` -> `parsed.error.issues` across /app/frontend/src/app/api/**/route.ts, OR (b) introduce a shared helper `zodError(e: z.ZodError)` in /app/frontend/src/lib/http.ts and refactor all routes to use it — preferred for DRY."
+}

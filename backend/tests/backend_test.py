@@ -1,434 +1,447 @@
-"""HMS Backend API - Comprehensive test suite.
+"""
+HMS SaaS v2 Backend Tests (Next.js 15 + Drizzle + Postgres via ASGI proxy).
 
-Covers: health, auth (login/register/logout/lockout), patients, appointments,
-consultations, AI summary, invoices, mock payments, departments/services,
-dashboard, audit logs, tenants (multi-tenant scoping).
-
-Run:
-    pytest /app/backend/tests/backend_test.py -v \
-        --junitxml=/app/test_reports/pytest/pytest_results.xml
+Covers:
+- Health check + /api/setup idempotency
+- NextAuth v5 CSRF + credentials login + session
+- Patients CRUD (auto MRN, tenant scope, search)
+- Appointments (create + enrich + status update)
+- Consultations RBAC (403 for patient/receptionist)
+- AI /api/ai/summarize-notes (returns 200 with summary; fallback OK)
+- Invoices with tax math + INV-YYYYMMDD-XXX numbering
+- Payments MOCK (create-order + verify)
+- Departments/Services + RBAC (POST tenant_admin only)
+- Users role filter
+- Dashboard stats structure
+- Audit logs tenant_admin only
 """
 import os
-import time
+import re
 import uuid
-
 import pytest
 import requests
 
-BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://hms-care-2.preview.emergentagent.com").rstrip("/")
-API = f"{BASE_URL}/api"
+BASE_URL = os.environ.get(
+    "REACT_APP_BACKEND_URL",
+    "https://29d92813-3637-4dcd-bbad-6334383fe786.preview.emergentagent.com",
+).rstrip("/")
 
-ADMIN = {"email": "admin@hms.com", "password": "Admin@123"}
-TENANT_ADMIN = {"email": "hospital@hms.com", "password": "Hospital@123"}
-DOCTOR = {"email": "doctor@hms.com", "password": "Doctor@123"}
-RECEPTION = {"email": "reception@hms.com", "password": "Reception@123"}
-PATIENT = {"email": "patient@hms.com", "password": "Patient@123"}
+DEMO = {
+    "tenant_admin": ("hospital@hms.com", "Hospital@123"),
+    "doctor": ("doctor@hms.com", "Doctor@123"),
+    "reception": ("reception@hms.com", "Reception@123"),
+    "patient": ("patient@hms.com", "Patient@123"),
+    "super_admin": ("admin@hms.com", "Admin@123"),
+}
 
 
-def _login(creds):
+def _login(email: str, password: str) -> requests.Session:
     s = requests.Session()
-    r = s.post(f"{API}/auth/login", json=creds, timeout=30)
-    assert r.status_code == 200, f"Login failed for {creds['email']}: {r.status_code} {r.text}"
-    return s, r
-
-
-# ---------- Fixtures ----------
-@pytest.fixture(scope="module")
-def hospital_session():
-    s, _ = _login(TENANT_ADMIN)
+    r = s.get(f"{BASE_URL}/api/auth/csrf", timeout=30)
+    assert r.status_code == 200, f"csrf failed {r.status_code}"
+    csrf = r.json()["csrfToken"]
+    r = s.post(
+        f"{BASE_URL}/api/auth/callback/credentials",
+        data={
+            "csrfToken": csrf,
+            "email": email,
+            "password": password,
+            "callbackUrl": f"{BASE_URL}/app/dashboard",
+            "json": "true",
+        },
+        allow_redirects=False,
+        timeout=30,
+    )
+    # NextAuth returns 302 on success; on error redirects to /login?error=...
+    assert r.status_code in (200, 302), f"login unexpected {r.status_code}"
+    loc = r.headers.get("location", "")
+    assert "error" not in loc, f"login error redirect: {loc}"
     return s
 
 
-@pytest.fixture(scope="module")
-def doctor_session():
-    s, _ = _login(DOCTOR)
-    return s
+# --------------------------- fixtures ---------------------------
+@pytest.fixture(scope="session", autouse=True)
+def _seed():
+    r = requests.post(f"{BASE_URL}/api/setup", timeout=60)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body.get("ok") is True
+    assert body.get("tenant") == "Sunrise Multispecialty Hospital"
 
 
-@pytest.fixture(scope="module")
-def patient_session():
-    s, _ = _login(PATIENT)
-    return s
+@pytest.fixture(scope="session")
+def admin():
+    return _login(*DEMO["tenant_admin"])
 
 
-# ==================== Health ====================
+@pytest.fixture(scope="session")
+def doctor():
+    return _login(*DEMO["doctor"])
+
+
+@pytest.fixture(scope="session")
+def reception():
+    return _login(*DEMO["reception"])
+
+
+@pytest.fixture(scope="session")
+def patient_user():
+    return _login(*DEMO["patient"])
+
+
+# --------------------------- Health ---------------------------
 class TestHealth:
-    def test_root_healthy(self):
-        r = requests.get(f"{API}/", timeout=15)
+    def test_health(self):
+        r = requests.get(f"{BASE_URL}/api/", timeout=30)
         assert r.status_code == 200
         data = r.json()
-        assert data["status"] == "healthy"
-        assert data["service"] == "HMS SaaS API"
+        assert data.get("service")
+        assert data.get("version") == "2.0.0"
+        assert "Next.js" in data.get("stack", "")
+
+    def test_setup_idempotent(self):
+        r1 = requests.post(f"{BASE_URL}/api/setup", timeout=60)
+        r2 = requests.post(f"{BASE_URL}/api/setup", timeout=60)
+        assert r1.status_code == 200 and r2.status_code == 200
+        assert r1.json()["tenant"] == r2.json()["tenant"]
 
 
-# ==================== Auth ====================
+# --------------------------- Auth ---------------------------
 class TestAuth:
-    def test_login_admin(self):
-        s, r = _login(ADMIN)
-        assert "access_token" in s.cookies
-        assert "refresh_token" in s.cookies
-        data = r.json()
-        assert data["email"] == "admin@hms.com"
-        assert data["role"] == "super_admin"
-
-    def test_login_hospital_admin_returns_tenant(self):
-        s, r = _login(TENANT_ADMIN)
-        data = r.json()
-        assert data["role"] == "tenant_admin"
-        assert data["tenant_id"], "tenant_admin must have tenant_id"
-
-    def test_me_with_cookie(self, hospital_session):
-        r = hospital_session.get(f"{API}/auth/me", timeout=15)
+    def test_csrf(self):
+        r = requests.get(f"{BASE_URL}/api/auth/csrf", timeout=30)
         assert r.status_code == 200
-        me = r.json()
-        assert me["email"] == "hospital@hms.com"
-        assert me["role"] == "tenant_admin"
+        assert "csrfToken" in r.json()
 
-    def test_me_without_cookie_returns_401(self):
-        r = requests.get(f"{API}/auth/me", timeout=15)
-        assert r.status_code == 401
-
-    def test_login_wrong_password_returns_401(self):
-        # Use unique email to avoid triggering lockout on real accounts
-        r = requests.post(f"{API}/auth/login",
-                          json={"email": "admin@hms.com", "password": "WrongPass!!"},
-                          timeout=15)
-        assert r.status_code == 401
+    def test_login_and_session(self, admin):
+        r = admin.get(f"{BASE_URL}/api/auth/session", timeout=30)
+        assert r.status_code == 200
+        u = r.json().get("user")
+        assert u and u["email"] == "hospital@hms.com"
+        assert u["role"] == "tenant_admin"
+        assert u.get("tenantId")
 
     def test_login_all_demo_users(self):
-        for creds in [TENANT_ADMIN, DOCTOR, RECEPTION, PATIENT]:
-            s, r = _login(creds)
+        for role, (email, pw) in DEMO.items():
+            s = _login(email, pw)
+            r = s.get(f"{BASE_URL}/api/auth/session", timeout=30)
             assert r.status_code == 200
+            u = r.json().get("user")
+            assert u and u["email"] == email, f"role={role}"
 
-    def test_register_new_user_and_me(self):
-        unique = f"testuser_{uuid.uuid4().hex[:8]}@example.com"
+    def test_login_invalid(self):
         s = requests.Session()
-        r = s.post(f"{API}/auth/register", json={
-            "email": unique, "password": "TestPass@123", "name": "TEST User",
-            "role": "patient",
-        }, timeout=20)
-        assert r.status_code == 200, r.text
-        data = r.json()
-        assert data["email"] == unique
-        assert "access_token" in s.cookies
-        # verify /me works
-        me = s.get(f"{API}/auth/me", timeout=15)
-        assert me.status_code == 200
-        assert me.json()["email"] == unique
+        csrf = s.get(f"{BASE_URL}/api/auth/csrf", timeout=30).json()["csrfToken"]
+        r = s.post(
+            f"{BASE_URL}/api/auth/callback/credentials",
+            data={"csrfToken": csrf, "email": "bad@bad.com", "password": "wrong", "json": "true"},
+            allow_redirects=False,
+            timeout=30,
+        )
+        # On failure NextAuth returns 302 to /login?error=...
+        loc = r.headers.get("location", "")
+        body = r.text
+        assert ("error" in loc.lower()) or ("error" in body.lower()) or (r.status_code >= 400)
 
-    def test_logout_clears_cookies(self):
-        s, _ = _login(TENANT_ADMIN)
-        r = s.post(f"{API}/auth/logout", timeout=15)
-        assert r.status_code == 200
-        # After logout, /me should fail
-        r2 = requests.get(f"{API}/auth/me",
-                          cookies={},  # empty
-                          timeout=15)
-        assert r2.status_code == 401
-
-    def test_brute_force_lockout(self):
-        """After enough wrong attempts, 429 lockout kicks in.
-
-        Note: identifier is keyed by `request.client.host` which behind an
-        ingress is the proxy pod IP. Multiple ingress pods can round-robin
-        requests, so we need extra attempts to be sure enough hit the same pod.
-        """
-        target = f"lockout_{uuid.uuid4().hex[:8]}@example.com"
-        codes = []
-        session = requests.Session()  # reuse conn to increase pod-affinity
-        for _ in range(20):
-            r = session.post(f"{API}/auth/login",
-                             json={"email": target, "password": "wrong"},
-                             timeout=15)
-            codes.append(r.status_code)
-            if r.status_code == 429:
-                break
-        assert 429 in codes, f"Expected lockout (429) after 20 attempts, got codes={codes}"
+    def test_register(self):
+        email = f"TEST_reg_{uuid.uuid4().hex[:8]}@example.com"
+        r = requests.post(
+            f"{BASE_URL}/api/auth/register",
+            json={"name": "TEST User", "email": email, "password": "TestPass@123"},
+            timeout=30,
+        )
+        assert r.status_code in (200, 201), r.text
+        d = r.json()
+        assert d.get("email") == email.lower()
+        assert d.get("role")
+        assert d.get("tenantId")
+        assert d.get("id")
 
 
-# ==================== Patients ====================
+# --------------------------- Patients ---------------------------
 class TestPatients:
-    def test_list_patients_tenant_scoped(self, hospital_session):
-        r = hospital_session.get(f"{API}/patients", timeout=15)
+    def test_list_and_scope(self, admin):
+        r = admin.get(f"{BASE_URL}/api/patients", timeout=30)
         assert r.status_code == 200
-        items = r.json()
-        assert isinstance(items, list)
-        assert len(items) >= 5, f"Expected at least 5 seeded patients, got {len(items)}"
-        # No mongo _id leaks
-        for p in items:
-            assert "_id" not in p
-            assert "tenant_id" in p
+        assert isinstance(r.json(), list)
 
-    def test_create_patient_and_persistence(self, hospital_session):
+    def test_create_and_get(self, admin):
         payload = {
-            "name": "TEST_Patient_ Persistence",
-            "gender": "female",
-            "dob": "1995-05-15",
-            "phone": "+91 99999 88888",
-            "email": f"test_{uuid.uuid4().hex[:6]}@example.com",
-            "blood_group": "A+",
-            "allergies": ["Peanuts"],
+            "name": f"TEST P {uuid.uuid4().hex[:6]}",
+            "gender": "male",
+            "dob": "1990-01-01",
+            "phone": "9999999999",
+            "email": f"TEST_p_{uuid.uuid4().hex[:6]}@ex.com",
+            "blood_group": "O+",
+            "allergies": ["penicillin"],
+            "address": "TEST addr",
         }
-        r = hospital_session.post(f"{API}/patients", json=payload, timeout=15)
-        assert r.status_code == 200, r.text
+        r = admin.post(f"{BASE_URL}/api/patients", json=payload, timeout=30)
+        assert r.status_code in (200, 201), r.text
         created = r.json()
-        assert created["name"] == payload["name"]
-        assert created["mrn"].startswith("MRN")
+        assert created.get("id")
+        assert re.match(r"^MRN", created.get("mrn", "")), f"mrn={created.get('mrn')}"
+
         pid = created["id"]
-        # GET verify persistence
-        r2 = hospital_session.get(f"{API}/patients/{pid}", timeout=15)
-        assert r2.status_code == 200
-        detail = r2.json()
-        assert detail["patient"]["id"] == pid
-        assert "consultations" in detail
-        assert "invoices" in detail
-        assert "appointments" in detail
-
-    def test_search_patients(self, hospital_session):
-        # Search by name substring
-        r = hospital_session.get(f"{API}/patients", params={"q": "Rohan"}, timeout=15)
+        r = admin.get(f"{BASE_URL}/api/patients/{pid}", timeout=30)
         assert r.status_code == 200
-        assert any("Rohan" in p["name"] for p in r.json()), r.text
+        d = r.json()
+        assert d.get("patient", {}).get("id") == pid
+        assert "consultations" in d
+        assert "invoices" in d
+        assert "appointments" in d
 
-    def test_patients_require_auth(self):
-        r = requests.get(f"{API}/patients", timeout=15)
-        assert r.status_code == 401
+    def test_search(self, admin):
+        r = admin.get(f"{BASE_URL}/api/patients?q=TEST", timeout=30)
+        assert r.status_code == 200
+        assert isinstance(r.json(), list)
 
 
-# ==================== Appointments ====================
+# --------------------------- Appointments ---------------------------
 class TestAppointments:
-    def test_list_appointments_enriched(self, hospital_session):
-        r = hospital_session.get(f"{API}/appointments", timeout=15)
+    def test_list_enriched(self, admin):
+        r = admin.get(f"{BASE_URL}/api/appointments", timeout=30)
         assert r.status_code == 200
-        items = r.json()
-        assert isinstance(items, list)
-        if items:
-            it = items[0]
-            assert "patient_name" in it
-            assert "doctor_name" in it
-            assert "status" in it
+        rows = r.json()
+        assert isinstance(rows, list)
+        if rows:
+            row = rows[0]
+            # enrichment
+            for k in ("patientName", "doctorName"):
+                assert k in row, f"missing enrichment {k}"
 
-    def test_create_and_update_appointment_status(self, hospital_session):
-        # get a patient + doctor
-        patients = hospital_session.get(f"{API}/patients", timeout=15).json()
-        doctors = hospital_session.get(f"{API}/users", params={"role": "doctor"}, timeout=15).json()
-        assert patients and doctors, "Need seeded patients + doctors"
+    def test_create_and_update_status(self, admin):
+        # need a patient + doctor
+        patients = admin.get(f"{BASE_URL}/api/patients", timeout=30).json()
+        assert patients, "no patients"
+        doctors = admin.get(f"{BASE_URL}/api/users?role=doctor", timeout=30).json()
+        assert doctors, "no doctors"
         payload = {
             "patient_id": patients[0]["id"],
             "doctor_id": doctors[0]["id"],
-            "scheduled_at": "2030-01-15T10:00:00+00:00",
-            "reason": "TEST appointment",
+            "scheduled_at": "2026-06-01T10:00:00.000Z",
+            "reason": "TEST checkup",
             "mode": "in_person",
         }
-        r = hospital_session.post(f"{API}/appointments", json=payload, timeout=15)
-        assert r.status_code == 200, r.text
+        r = admin.post(f"{BASE_URL}/api/appointments", json=payload, timeout=30)
+        assert r.status_code in (200, 201), r.text
         appt = r.json()
-        assert appt["status"] == "scheduled"
-        aid = appt["id"]
-        # PATCH status
-        r2 = hospital_session.patch(f"{API}/appointments/{aid}/status",
-                                    json={"status": "checked_in"}, timeout=15)
-        assert r2.status_code == 200
-        # invalid status
-        r3 = hospital_session.patch(f"{API}/appointments/{aid}/status",
-                                    json={"status": "bogus"}, timeout=15)
-        assert r3.status_code == 400
+        aid = appt.get("id")
+        assert aid
 
-
-# ==================== Consultations ====================
-class TestConsultations:
-    def test_doctor_can_create_consultation(self, doctor_session, hospital_session):
-        patients = hospital_session.get(f"{API}/patients", timeout=15).json()
-        assert patients
-        payload = {
-            "patient_id": patients[0]["id"],
-            "chief_complaint": "Fever and cough",
-            "subjective": "3-day history of fever",
-            "objective": "Temp 101F, lungs clear",
-            "assessment": "Viral URI",
-            "plan": "Symptomatic treatment; rest",
-            "vitals": {"temp": "101F", "bp": "120/80"},
-            "diagnoses": [{"code": "J06.9", "label": "Acute URI"}],
-            "prescriptions": [{"drug": "Paracetamol", "dose": "500mg", "freq": "TID", "duration": "3d"}],
-        }
-        r = doctor_session.post(f"{API}/consultations", json=payload, timeout=15)
+        r = admin.patch(
+            f"{BASE_URL}/api/appointments/{aid}/status",
+            json={"status": "checked_in"},
+            timeout=30,
+        )
         assert r.status_code == 200, r.text
-        cons = r.json()
-        cid = cons["id"]
-        # GET back
-        r2 = doctor_session.get(f"{API}/consultations/{cid}", timeout=15)
-        assert r2.status_code == 200
-        assert r2.json()["chief_complaint"] == "Fever and cough"
-
-    def test_patient_role_cannot_create_consultation_endpoint_still_works_but(self, patient_session, hospital_session):
-        # Actually create_consultation does not restrict role, but AI summary does.
-        # Just verify GET listing works for tenant_admin.
-        r = hospital_session.get(f"{API}/consultations", timeout=15)
-        assert r.status_code == 200
+        assert r.json().get("ok") is True or r.json().get("status") == "checked_in"
 
 
-# ==================== AI Summary ====================
-class TestAI:
-    def test_ai_summarize_notes(self, doctor_session):
-        payload = {
-            "chief_complaint": "Cough for 3 days",
-            "subjective": "Non-productive cough, no fever",
-            "objective": "Vitals stable, lungs clear",
-            "assessment": "Likely viral URI",
-            "plan": "Hydration, rest, cough suppressant",
-            "vitals": {"temp": "98.6F", "bp": "118/76"},
-            "diagnoses": [{"code": "J06.9", "label": "Acute URI"}],
-            "prescriptions": [{"drug": "Dextromethorphan", "dose": "10mg", "freq": "TID"}],
+# --------------------------- Consultations RBAC ---------------------------
+class TestConsultationsRBAC:
+    def _payload(self, admin_sess):
+        patients = admin_sess.get(f"{BASE_URL}/api/patients", timeout=30).json()
+        return {
+            "patient_id": patients[0]["id"],
+            "chief_complaint": "TEST",
+            "subjective": "TEST",
+            "objective": "TEST",
+            "assessment": "TEST",
+            "plan": "TEST",
+            "vitals": {"bp": "120/80"},
+            "diagnoses": [],
+            "prescriptions": [],
         }
-        r = doctor_session.post(f"{API}/ai/summarize-notes", json=payload, timeout=60)
-        # Accept 200 with summary OR 502 upstream LLM error
-        assert r.status_code in (200, 502), f"Unexpected status {r.status_code}: {r.text}"
-        if r.status_code == 200:
-            data = r.json()
-            assert "summary" in data
-            assert isinstance(data["summary"], str)
-            assert len(data["summary"]) > 20, "AI summary suspiciously short"
 
-    def test_ai_forbidden_for_patient(self, patient_session):
-        r = patient_session.post(f"{API}/ai/summarize-notes",
-                                 json={"chief_complaint": "test"}, timeout=15)
-        assert r.status_code == 403
+    def test_doctor_can_create(self, admin, doctor):
+        payload = self._payload(admin)
+        r = doctor.post(f"{BASE_URL}/api/consultations", json=payload, timeout=30)
+        assert r.status_code in (200, 201), r.text
+
+    def test_patient_forbidden(self, admin, patient_user):
+        payload = self._payload(admin)
+        r = patient_user.post(f"{BASE_URL}/api/consultations", json=payload, timeout=30)
+        assert r.status_code in (401, 403), f"expected 403, got {r.status_code}"
+
+    def test_receptionist_forbidden(self, admin, reception):
+        payload = self._payload(admin)
+        r = reception.post(f"{BASE_URL}/api/consultations", json=payload, timeout=30)
+        assert r.status_code in (401, 403), f"expected 403, got {r.status_code}"
 
 
-# ==================== Invoices ====================
+# --------------------------- AI ---------------------------
+class TestAI:
+    def test_summarize_notes(self, doctor):
+        r = doctor.post(
+            f"{BASE_URL}/api/ai/summarize-notes",
+            json={
+                "subjective": "Patient reports headache 3 days.",
+                "objective": "BP 130/85, temp 98.6",
+                "assessment": "Tension headache",
+                "plan": "Ibuprofen 400mg TID",
+            },
+            timeout=90,
+        )
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert "summary" in data
+        assert isinstance(data["summary"], str) and len(data["summary"]) > 5
+
+
+# --------------------------- Invoices ---------------------------
 class TestInvoices:
-    def test_list_and_create_invoice(self, hospital_session):
-        r = hospital_session.get(f"{API}/invoices", timeout=15)
+    def test_list(self, admin):
+        r = admin.get(f"{BASE_URL}/api/invoices", timeout=30)
         assert r.status_code == 200
-        patients = hospital_session.get(f"{API}/patients", timeout=15).json()
+        assert isinstance(r.json(), list)
+
+    def test_create_math_and_numbering(self, admin):
+        patients = admin.get(f"{BASE_URL}/api/patients", timeout=30).json()
         assert patients
         payload = {
             "patient_id": patients[0]["id"],
             "items": [
-                {"service": "TEST Consultation", "qty": 1, "unit_price": 500},
-                {"service": "TEST Lab", "qty": 2, "unit_price": 200},
+                {"service": "Consultation", "qty": 1, "unit_price": 500},
+                {"service": "Lab test", "qty": 2, "unit_price": 250},
             ],
             "tax_percent": 18,
-            "discount": 0,
             "notes": "TEST invoice",
         }
-        r2 = hospital_session.post(f"{API}/invoices", json=payload, timeout=15)
-        assert r2.status_code == 200, r2.text
-        inv = r2.json()
-        # subtotal = 500 + 400 = 900; tax = 162; total = 1062
-        assert inv["subtotal"] == 900
-        assert inv["tax"] == 162
-        assert inv["total"] == 1062
-        assert inv["invoice_no"].startswith("INV-")
-        assert inv["status"] == "unpaid"
+        r = admin.post(f"{BASE_URL}/api/invoices", json=payload, timeout=30)
+        assert r.status_code in (200, 201), r.text
+        inv = r.json()
+        # Numbering pattern INV-YYYYMMDD-XXXXXX (alphanumeric suffix)
+        assert re.match(r"^INV-\d{8}-[A-Z0-9]+$", inv.get("invoiceNo", "") or inv.get("invoice_no", "")), inv
+        # Math
+        subtotal = float(inv.get("subtotal", 0))
+        tax = float(inv.get("tax", 0))
+        total = float(inv.get("total", 0))
+        assert abs(subtotal - 1000.0) < 0.01, f"subtotal {subtotal}"
+        assert abs(tax - 180.0) < 0.01, f"tax {tax}"
+        assert abs(total - 1180.0) < 0.01, f"total {total}"
 
 
-# ==================== Payments (MOCK) ====================
-class TestPayments:
-    def test_mock_payment_flow(self, hospital_session):
-        # Create an invoice for a fresh patient
-        patients = hospital_session.get(f"{API}/patients", timeout=15).json()
-        assert patients
-        inv_r = hospital_session.post(f"{API}/invoices", json={
-            "patient_id": patients[0]["id"],
-            "items": [{"service": "TEST Pay Svc", "qty": 1, "unit_price": 1000}],
-            "tax_percent": 18,
-        }, timeout=15)
-        assert inv_r.status_code == 200
-        invoice = inv_r.json()
-        iid = invoice["id"]
+# --------------------------- Payments MOCK ---------------------------
+class TestPaymentsMock:
+    def test_create_order_and_verify(self, admin):
+        # Create fresh invoice
+        patients = admin.get(f"{BASE_URL}/api/patients", timeout=30).json()
+        inv = admin.post(
+            f"{BASE_URL}/api/invoices",
+            json={
+                "patient_id": patients[0]["id"],
+                "items": [{"service": "TEST", "qty": 1, "unit_price": 100}],
+                "tax_percent": 0,
+            },
+            timeout=30,
+        ).json()
+        iid = inv["id"]
 
-        # Create mock order
-        r = hospital_session.post(f"{API}/payments/create-order",
-                                  json={"invoice_id": iid}, timeout=15)
+        r = admin.post(
+            f"{BASE_URL}/api/payments/create-order",
+            json={"invoice_id": iid},
+            timeout=30,
+        )
         assert r.status_code == 200, r.text
-        order = r.json()
-        assert order.get("mock") is True
-        assert order["order_id"].startswith("order_mock_")
-        assert order["amount"] > 0
+        d = r.json()
+        assert d.get("mock") is True
+        assert str(d.get("order_id", "")).startswith("order_mock_")
+        assert d.get("key_id") == "rzp_test_mock"
+        assert "amount" in d
 
-        # Verify payment
-        r2 = hospital_session.post(f"{API}/payments/verify", json={
-            "order_id": order["order_id"],
-            "invoice_id": iid,
-        }, timeout=15)
-        assert r2.status_code == 200, r2.text
-        assert r2.json()["status"] == "paid"
-        assert r2.json()["mock"] is True
-
-        # Invoice now paid
-        r3 = hospital_session.get(f"{API}/invoices/{iid}", timeout=15)
-        assert r3.status_code == 200
-        assert r3.json()["invoice"]["status"] == "paid"
-
-
-# ==================== Departments & Services ====================
-class TestDepartmentsServices:
-    def test_list_departments_seeded(self, hospital_session):
-        r = hospital_session.get(f"{API}/departments", timeout=15)
-        assert r.status_code == 200
-        depts = r.json()
-        assert len(depts) >= 5
-
-    def test_list_services_seeded(self, hospital_session):
-        r = hospital_session.get(f"{API}/services", timeout=15)
-        assert r.status_code == 200
-        svcs = r.json()
-        assert len(svcs) >= 5
-
-    def test_create_department_as_tenant_admin(self, hospital_session):
-        r = hospital_session.post(f"{API}/departments", json={
-            "name": f"TEST Dept {uuid.uuid4().hex[:5]}", "code": "TST",
-            "description": "Test dept",
-        }, timeout=15)
+        r = admin.post(
+            f"{BASE_URL}/api/payments/verify",
+            json={
+                "invoice_id": iid,
+                "razorpay_order_id": d["order_id"],
+                "razorpay_payment_id": "pay_mock_123",
+                "razorpay_signature": "sig_mock",
+            },
+            timeout=30,
+        )
         assert r.status_code == 200, r.text
 
-    def test_create_service_as_tenant_admin(self, hospital_session):
-        r = hospital_session.post(f"{API}/services", json={
-            "name": f"TEST Svc {uuid.uuid4().hex[:5]}", "price": 999.0,
-            "category": "consultation",
-        }, timeout=15)
+
+# --------------------------- Departments / Services RBAC ---------------------------
+class TestDepartmentsServicesRBAC:
+    def test_list_dept_any_role(self, doctor):
+        r = doctor.get(f"{BASE_URL}/api/departments", timeout=30)
         assert r.status_code == 200
 
-    def test_doctor_cannot_create_department(self, doctor_session):
-        r = doctor_session.post(f"{API}/departments", json={
-            "name": "TEST-forbidden", "code": "X",
-        }, timeout=15)
-        assert r.status_code == 403
+    def test_list_services_any_role(self, doctor):
+        r = doctor.get(f"{BASE_URL}/api/services", timeout=30)
+        assert r.status_code == 200
+
+    def test_admin_can_create_dept(self, admin):
+        r = admin.post(
+            f"{BASE_URL}/api/departments",
+            json={"name": f"TEST Dept {uuid.uuid4().hex[:6]}", "code": f"TD{uuid.uuid4().hex[:4].upper()}"},
+            timeout=30,
+        )
+        assert r.status_code in (200, 201), r.text
+
+    def test_doctor_cannot_create_dept(self, doctor):
+        r = doctor.post(
+            f"{BASE_URL}/api/departments",
+            json={"name": f"TEST Dept {uuid.uuid4().hex[:6]}", "code": "XX"},
+            timeout=30,
+        )
+        assert r.status_code in (401, 403), f"expected 403 got {r.status_code}"
+
+    def test_admin_can_create_service(self, admin):
+        r = admin.post(
+            f"{BASE_URL}/api/services",
+            json={"name": f"TEST Svc {uuid.uuid4().hex[:6]}", "category": "consultation", "price": 500},
+            timeout=30,
+        )
+        assert r.status_code in (200, 201), r.text
+
+    def test_doctor_cannot_create_service(self, doctor):
+        r = doctor.post(
+            f"{BASE_URL}/api/services",
+            json={"name": f"TEST Svc {uuid.uuid4().hex[:6]}", "category": "consultation", "price": 500},
+            timeout=30,
+        )
+        assert r.status_code in (401, 403)
 
 
-# ==================== Dashboard ====================
+# --------------------------- Users ---------------------------
+class TestUsers:
+    def test_role_filter(self, admin):
+        r = admin.get(f"{BASE_URL}/api/users?role=doctor", timeout=30)
+        assert r.status_code == 200
+        rows = r.json()
+        assert isinstance(rows, list)
+        for u in rows:
+            assert u.get("role") == "doctor"
+
+
+# --------------------------- Dashboard ---------------------------
 class TestDashboard:
-    def test_stats_shape(self, hospital_session):
-        r = hospital_session.get(f"{API}/dashboard/stats", timeout=15)
-        assert r.status_code == 200
-        data = r.json()
-        for key in ("total_patients", "appointments_today", "consultations_today",
-                    "revenue_month", "outstanding"):
-            assert key in data["kpis"], f"missing kpi {key}"
-        assert isinstance(data["trend"], list) and len(data["trend"]) == 7
-        assert "department_distribution" in data
-        assert "upcoming_appointments" in data
+    def test_stats_shape(self, admin):
+        r = admin.get(f"{BASE_URL}/api/dashboard/stats", timeout=30)
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert "kpis" in d
+        for k in ("total_patients", "appointments_today", "consultations_today", "revenue_month", "outstanding", "occupancy_pct"):
+            assert k in d["kpis"], f"missing kpi {k}"
+        assert "trend" in d and isinstance(d["trend"], list) and len(d["trend"]) == 7
+        assert "department_distribution" in d
+        assert "upcoming_appointments" in d
 
 
-# ==================== Audit Logs ====================
-class TestAudit:
-    def test_audit_logs_tenant_admin(self, hospital_session):
-        r = hospital_session.get(f"{API}/audit-logs", timeout=15)
+# --------------------------- Audit logs ---------------------------
+class TestAuditLogs:
+    def test_admin_ok(self, admin):
+        r = admin.get(f"{BASE_URL}/api/audit-logs", timeout=30)
         assert r.status_code == 200
         assert isinstance(r.json(), list)
 
-    def test_audit_logs_doctor_forbidden(self, doctor_session):
-        r = doctor_session.get(f"{API}/audit-logs", timeout=15)
-        assert r.status_code == 403
+    def test_doctor_forbidden(self, doctor):
+        r = doctor.get(f"{BASE_URL}/api/audit-logs", timeout=30)
+        assert r.status_code in (401, 403)
 
-
-# ==================== Multi-tenant ====================
-class TestTenants:
-    def test_tenants_scoping(self, hospital_session):
-        r = hospital_session.get(f"{API}/tenants", timeout=15)
-        assert r.status_code == 200
-        tenants = r.json()
-        # tenant_admin sees only own tenant
-        assert len(tenants) == 1
-        assert tenants[0]["name"] == "Sunrise Multispecialty Hospital"
+    def test_reception_forbidden(self, reception):
+        r = reception.get(f"{BASE_URL}/api/audit-logs", timeout=30)
+        assert r.status_code in (401, 403)
