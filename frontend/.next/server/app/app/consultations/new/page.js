@@ -23,7 +23,7 @@ module.exports = require("next/dist/compiled/next-server/app-page.runtime.dev.js
 
 /***/ }),
 
-/***/ "../../server/app-render/action-async-storage.external":
+/***/ "../app-render/action-async-storage.external":
 /*!*******************************************************************************!*\
   !*** external "next/dist/server/app-render/action-async-storage.external.js" ***!
   \*******************************************************************************/
@@ -551,7 +551,7 @@ function() { throw new Error("Attempted to call AppShell() from the server but A
 var __webpack_require__ = require("../../../../webpack-runtime.js");
 __webpack_require__.C(exports);
 var __webpack_exec__ = (moduleId) => (__webpack_require__(__webpack_require__.s = moduleId))
-var __webpack_exports__ = __webpack_require__.X(0, ["vendor-chunks/next","vendor-chunks/@auth","vendor-chunks/next-auth","vendor-chunks/drizzle-orm","vendor-chunks/oauth4webapi","vendor-chunks/postgres","vendor-chunks/bcryptjs","vendor-chunks/preact","vendor-chunks/cookie","vendor-chunks/preact-render-to-string","vendor-chunks/@swc","vendor-chunks/@panva","vendor-chunks/tailwind-merge","vendor-chunks/@tanstack","vendor-chunks/sonner","vendor-chunks/lucide-react","vendor-chunks/clsx","vendor-chunks/motion-dom","vendor-chunks/framer-motion","vendor-chunks/zustand","vendor-chunks/motion-utils","vendor-chunks/class-variance-authority","vendor-chunks/@radix-ui"], () => (__webpack_exec__("(rsc)/./node_modules/next/dist/build/webpack/loaders/next-app-loader/index.js?name=app%2Fapp%2Fconsultations%2Fnew%2Fpage&page=%2Fapp%2Fconsultations%2Fnew%2Fpage&appPaths=%2Fapp%2Fconsultations%2Fnew%2Fpage&pagePath=private-next-app-dir%2Fapp%2Fconsultations%2Fnew%2Fpage.tsx&appDir=%2Fapp%2Ffrontend%2Fsrc%2Fapp&pageExtensions=tsx&pageExtensions=ts&pageExtensions=jsx&pageExtensions=js&rootDir=%2Fapp%2Ffrontend&isDev=true&tsconfigPath=tsconfig.json&basePath=&assetPrefix=&nextConfigOutput=&preferredRegion=&middlewareConfig=e30%3D!")));
+var __webpack_exports__ = __webpack_require__.X(0, ["vendor-chunks/next","vendor-chunks/@auth","vendor-chunks/next-auth","vendor-chunks/drizzle-orm","vendor-chunks/oauth4webapi","vendor-chunks/postgres","vendor-chunks/bcryptjs","vendor-chunks/preact","vendor-chunks/cookie","vendor-chunks/preact-render-to-string","vendor-chunks/@panva","vendor-chunks/tailwind-merge","vendor-chunks/@tanstack","vendor-chunks/sonner","vendor-chunks/lucide-react","vendor-chunks/@swc","vendor-chunks/clsx","vendor-chunks/class-variance-authority","vendor-chunks/motion-dom","vendor-chunks/@radix-ui","vendor-chunks/framer-motion","vendor-chunks/motion-utils","vendor-chunks/zustand"], () => (__webpack_exec__("(rsc)/./node_modules/next/dist/build/webpack/loaders/next-app-loader/index.js?name=app%2Fapp%2Fconsultations%2Fnew%2Fpage&page=%2Fapp%2Fconsultations%2Fnew%2Fpage&appPaths=%2Fapp%2Fconsultations%2Fnew%2Fpage&pagePath=private-next-app-dir%2Fapp%2Fconsultations%2Fnew%2Fpage.tsx&appDir=%2Fapp%2Ffrontend%2Fsrc%2Fapp&pageExtensions=tsx&pageExtensions=ts&pageExtensions=jsx&pageExtensions=js&rootDir=%2Fapp%2Ffrontend&isDev=true&tsconfigPath=tsconfig.json&basePath=&assetPrefix=&nextConfigOutput=&preferredRegion=&middlewareConfig=e30%3D!")));
 module.exports = __webpack_exports__;
 
 })();

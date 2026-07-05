@@ -28,7 +28,10 @@ import {
   Trash2, Upload, UserX, Activity, MessageSquare, Clock,
 } from "lucide-react";
 
-const age = (dob?: string | null) => dob ? Math.floor((Date.now() - new Date(dob).getTime()) / (365.25 * 86400_000)) : "—";
+function age(dob?: string | null) {
+  if (!dob) return "—";
+  return Math.floor((Date.now() - new Date(dob).getTime()) / (365.25 * 86400000));
+}
 
 export default function PatientProfilePage() {
   const params = useParams<{ id: string }>();
@@ -185,7 +188,11 @@ export default function PatientProfilePage() {
         </TabsContent>
 
         <TabsContent value="appointments">
-          <ListTable rows={data.appointments ?? []} empty="No appointments.">
+          <ListTable
+            rows={data.appointments ?? []}
+            empty="No appointments."
+            headers={["Date", "Reason", "Status", "Token"]}
+          >
             {(a: any) => (
               <>
                 <td className="tabular-nums">{new Date(a.scheduledAt).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
@@ -194,8 +201,7 @@ export default function PatientProfilePage() {
                 <td className="font-mono">#{a.token}</td>
               </>
             )}
-            headers={["Date", "Reason", "Status", "Token"]}
-          />
+          </ListTable>
         </TabsContent>
 
         <TabsContent value="prescriptions">
@@ -224,7 +230,7 @@ export default function PatientProfilePage() {
                 <td><Badge variant={i.status === "paid" ? "default" : i.status === "partial" ? "warning" : "destructive"}>{i.status}</Badge></td>
               </>
             )}
-          />
+          </ListTable>
         </TabsContent>
 
         <TabsContent value="documents">

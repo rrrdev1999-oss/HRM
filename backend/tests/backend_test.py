@@ -35,6 +35,12 @@ DEMO = {
 }
 
 
+def _plist(sess) -> list:
+    """Fetch patients as a plain list (handles paginated {rows,...} response too)."""
+    d = sess.get(f"{BASE_URL}/api/patients", timeout=30).json()
+    return d["rows"] if isinstance(d, dict) and "rows" in d else d
+
+
 def _login(email: str, password: str) -> requests.Session:
     s = requests.Session()
     r = s.get(f"{BASE_URL}/api/auth/csrf", timeout=30)
@@ -163,7 +169,10 @@ class TestPatients:
     def test_list_and_scope(self, admin):
         r = admin.get(f"{BASE_URL}/api/patients", timeout=30)
         assert r.status_code == 200
-        assert isinstance(r.json(), list)
+        data = r.json()
+        # Phase 2 returns { rows, total, page, pageSize, pages }; older callers returned list
+        rows = data["rows"] if isinstance(data, dict) and "rows" in data else data
+        assert isinstance(rows, list)
 
     def test_create_and_get(self, admin):
         payload = {
@@ -194,7 +203,9 @@ class TestPatients:
     def test_search(self, admin):
         r = admin.get(f"{BASE_URL}/api/patients?q=TEST", timeout=30)
         assert r.status_code == 200
-        assert isinstance(r.json(), list)
+        data = r.json()
+        rows = data["rows"] if isinstance(data, dict) and "rows" in data else data
+        assert isinstance(rows, list)
 
 
 # --------------------------- Appointments ---------------------------
@@ -212,7 +223,7 @@ class TestAppointments:
 
     def test_create_and_update_status(self, admin):
         # need a patient + doctor
-        patients = admin.get(f"{BASE_URL}/api/patients", timeout=30).json()
+        patients = _plist(admin)
         assert patients, "no patients"
         doctors = admin.get(f"{BASE_URL}/api/users?role=doctor", timeout=30).json()
         assert doctors, "no doctors"
@@ -241,7 +252,7 @@ class TestAppointments:
 # --------------------------- Consultations RBAC ---------------------------
 class TestConsultationsRBAC:
     def _payload(self, admin_sess):
-        patients = admin_sess.get(f"{BASE_URL}/api/patients", timeout=30).json()
+        patients = _plist(admin_sess)
         return {
             "patient_id": patients[0]["id"],
             "chief_complaint": "TEST",
@@ -297,7 +308,7 @@ class TestInvoices:
         assert isinstance(r.json(), list)
 
     def test_create_math_and_numbering(self, admin):
-        patients = admin.get(f"{BASE_URL}/api/patients", timeout=30).json()
+        patients = _plist(admin)
         assert patients
         payload = {
             "patient_id": patients[0]["id"],
@@ -326,7 +337,7 @@ class TestInvoices:
 class TestPaymentsMock:
     def test_create_order_and_verify(self, admin):
         # Create fresh invoice
-        patients = admin.get(f"{BASE_URL}/api/patients", timeout=30).json()
+        patients = _plist(admin)
         inv = admin.post(
             f"{BASE_URL}/api/invoices",
             json={
