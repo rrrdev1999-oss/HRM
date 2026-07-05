@@ -1,0 +1,121 @@
+{
+  "theme": "LIGHT",
+  "archetype": "Archetype 1 (Organic & Earthy) blended with Swiss Clarity",
+  "design_philosophy": "Hybrid Healthcare SaaS. Balances the clinical trust of organic healthcare with the precision and crispness of a modern enterprise SaaS (Linear/Vercel inspired). Prioritizes high-contrast data visualization, generous spacing to prevent cognitive overload, and premium 'flat solid' surfaces over muddy shadows.",
+  "typography": {
+    "primary_heading_font": "Manrope",
+    "secondary_heading_font": "Manrope",
+    "body_font": "Inter",
+    "heading_strategy": "Headings must use Manrope with tight letter spacing (tracking-tight) to provide a modern, authoritative, and clean SaaS feel, avoiding the monotony of Inter for large text. Inter is strictly reserved for body copy and data tables for maximum legibility.",
+    "sizes": {
+      "h1": "text-4xl sm:text-5xl font-extrabold tracking-tight",
+      "h2": "text-2xl sm:text-3xl font-bold tracking-tight",
+      "h3": "text-xl sm:text-2xl font-semibold tracking-tight",
+      "h4": "text-lg sm:text-xl font-semibold",
+      "body": "text-base leading-relaxed",
+      "small_labels": "text-xs font-semibold tracking-[0.2em] uppercase"
+    }
+  },
+  "colors": {
+    "light_mode": {
+      "background": "#F8FAFC",
+      "surface": "#FFFFFF",
+      "primary": "#059669",
+      "primary_hover": "#047857",
+      "secondary": "#2563EB",
+      "text_main": "#0F172A",
+      "text_muted": "#64748B",
+      "border": "#E2E8F0",
+      "sidebar_bg": "#0B0F19",
+      "sidebar_text": "#F1F5F9"
+    },
+    "dark_mode": {
+      "background": "#0B0F19",
+      "surface": "#1E293B",
+      "primary": "#10B981",
+      "primary_hover": "#34D399",
+      "secondary": "#3B82F6",
+      "text_main": "#F8FAFC",
+      "text_muted": "#94A3B8",
+      "border": "#334155",
+      "sidebar_bg": "#020617",
+      "sidebar_text": "#F8FAFC"
+    },
+    "status": {
+      "success": "#10B981",
+      "warning": "#F59E0B",
+      "error": "#EF4444",
+      "info": "#3B82F6"
+    }
+  },
+  "spacing_and_layout": {
+    "philosophy": "Generous Spacing Philosophy. Use expansive padding to let clinical data breathe.",
+    "container_padding": "p-6 sm:p-8 md:p-10",
+    "bento_grid": {
+      "base": "grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6",
+      "kpi_card": "col-span-1 p-6",
+      "main_chart": "col-span-1 md:col-span-2 lg:col-span-3 p-6",
+      "list_feed": "col-span-1 row-span-2 p-0"
+    },
+    "surfaces": {
+      "cards": "bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm",
+      "glassmorphism": "backdrop-blur-xl bg-white/70 dark:bg-slate-900/70 border border-slate-200/50 dark:border-slate-700/50",
+      "sidebar": "fixed left-0 top-0 h-full w-64 bg-[#0B0F19] text-white border-r border-slate-800 transition-all duration-300"
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-4 py-2 font-medium transition-colors focus:ring-2 focus:ring-emerald-500/50",
+      "secondary": "bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg px-4 py-2 font-medium transition-colors dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-700",
+      "ghost": "hover:bg-slate-100 text-slate-600 rounded-lg px-4 py-2 font-medium transition-colors dark:hover:bg-slate-800 dark:text-slate-300"
+    },
+    "inputs": "bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-4 py-2 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all",
+    "tables": "w-full text-left border-collapse",
+    "table_headers": "bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 font-medium text-sm py-3 px-4 border-b border-slate-200 dark:border-slate-700",
+    "table_cells": "py-4 px-4 border-b border-slate-100 dark:border-slate-800 text-sm",
+    "badges": "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
+  },
+  "motion_and_interactions": {
+    "hover_states": "All interactive elements must explicitly define hover text colors. Use slight lifts (-translate-y-0.5) and shadow elevations for cards.",
+    "page_transitions": "Use Framer Motion for smooth fade-in and slight slide-up (y: 10 to 0) on page load.",
+    "lists": "Stagger children entrance animations for lists and table rows.",
+    "sidebar": "Collapsible sidebar should use smooth width transition (w-64 to w-16) with opacity fade on text labels."
+  },
+  "testing": {
+    "attributes": "All interactive elements, inputs, and key indicators MUST include a 'data-testid' attribute using kebab-case role-based naming (e.g., data-testid='appointment-submit-button', data-testid='patient-search-input')."
+  },
+  "icons_and_assets": {
+    "icon_library": "lucide-react",
+    "icon_style": "Clean, line-based, scalable. Default size 20px (w-5 h-5) for UI elements."
+  },
+  "media": {
+    "images": {
+      "hospital_exterior": {
+        "url": "https://images.pexels.com/photos/20242798/pexels-photo-20242798.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Modern hospital building exterior, used for tenant onboarding backgrounds or login pages."
+      },
+      "doctor_portrait": {
+        "url": "https://images.pexels.com/photos/15962798/pexels-photo-15962798.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Professional doctor portrait, used for user profile placeholders and dashboard greetings."
+      },
+      "consultation_scene": {
+        "url": "https://images.pexels.com/photos/7089301/pexels-photo-7089301.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Doctor reviewing patient chart, used for empty states in OPD consultation or patient portals."
+      }
+    }
+  },
+  "accessibility": {
+    "contrast": "Ensure strictly AA compliant text contrast against backgrounds. Use APCA guidelines for critical medical data readability.",
+    "focus": "Focus states must have a 2px offset ring (focus:ring-2 focus:ring-offset-2).",
+    "motion": "Respect prefers-reduced-motion media query for all Framer Motion animations."
+  },
+  "instructions_to_main_agent": [
+    "Use Manrope for all headings (H1-H4) and Inter for body text and data grids.",
+    "Implement the dark collapsible sidebar with a deep slate/obsidian color (#0B0F19), keeping the main dashboard background very light (#F8FAFC) in Light mode for clinical clarity.",
+    "Use 'bento grid' patterns for the Super Admin and Tenant Admin dashboards. Do not leave jagged edges in the grid.",
+    "Construct data tables without relying heavily on 'Cards'; use a clean, flush aesthetic with 1px border lines and no muddy drop shadows to maintain the Vercel/Linear feel.",
+    "Ensure 'data-testid' attributes are added across all forms, buttons, and navigation links.",
+    "For KPI numbers and currency, ensure monospace tabular numerals for easy scanning.",
+    "When building the EHR/EMR views, utilize generous padding (p-6) to logically separate patient demographics from clinical timelines."
+  ]
+}
