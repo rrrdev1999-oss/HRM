@@ -1,54 +1,81 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
-import { HOME } from "@/constants/testIds";
+import { Toaster } from "@/components/ui/sonner";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+import TopBar from "@/components/site/TopBar";
+import Navbar from "@/components/site/Navbar";
+import Hero from "@/components/site/Hero";
+import Stats from "@/components/site/Stats";
+import About from "@/components/site/About";
+import Departments from "@/components/site/Departments";
+import Doctors from "@/components/site/Doctors";
+import Facilities from "@/components/site/Facilities";
+import Emergency from "@/components/site/Emergency";
+import HealthPackages from "@/components/site/HealthPackages";
+import PatientJourney from "@/components/site/PatientJourney";
+import Testimonials from "@/components/site/Testimonials";
+import Gallery from "@/components/site/Gallery";
+import Insurance from "@/components/site/Insurance";
+import Blog from "@/components/site/Blog";
+import FAQ from "@/components/site/FAQ";
+import Contact from "@/components/site/Contact";
+import Footer from "@/components/site/Footer";
 
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
-
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
-
-  return (
-    <div>
-      <header className="App-header">
-        <a
-          data-testid={HOME.emergentLink}
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
-  );
-};
+import AppointmentDialog from "@/components/site/AppointmentDialog";
+import AIChat from "@/components/site/AIChat";
+import FloatingActions from "@/components/site/FloatingActions";
+import ScrollProgress from "@/components/site/ScrollProgress";
 
 function App() {
+  const [apptOpen, setApptOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [preDept, setPreDept] = useState(null);
+
+  // Dark mode init from localStorage
+  useEffect(() => {
+    const saved = localStorage.getItem("itm-theme");
+    if (saved === "dark") document.documentElement.classList.add("dark");
+  }, []);
+
+  const openAppt = (dept = null) => {
+    setPreDept(dept);
+    setApptOpen(true);
+  };
+
   return (
-    <div className="App">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
+    <div className="min-h-screen bg-background text-foreground">
+      <ScrollProgress />
+      <TopBar />
+      <Navbar onBook={() => openAppt()} />
+
+      <main>
+        <Hero onBook={() => openAppt()} />
+        <Stats />
+        <About />
+        <Departments onBook={(d) => openAppt(d)} />
+        <Doctors onBook={() => openAppt()} />
+        <Facilities />
+        <Emergency />
+        <HealthPackages onBook={() => openAppt()} />
+        <PatientJourney />
+        <Testimonials />
+        <Gallery />
+        <Insurance />
+        <Blog />
+        <FAQ />
+        <Contact />
+      </main>
+
+      <Footer />
+
+      <FloatingActions onOpenChat={() => setChatOpen(true)} />
+      <AppointmentDialog
+        open={apptOpen}
+        onOpenChange={setApptOpen}
+        preselectedDepartment={preDept}
+      />
+      <AIChat open={chatOpen} onOpenChange={setChatOpen} />
+      <Toaster position="top-right" richColors />
     </div>
   );
 }

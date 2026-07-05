@@ -1,0 +1,44 @@
+{
+  "summary": "First-finish smoke testing complete. All 4 REST endpoints (health, appointments, contact, newsletter incl. duplicate 400) pass. Frontend loads and hero, appointment multi-step flow, contact form, newsletter, and AI chat (with streamed Claude response) all work end-to-end. Two issues found: (1) Curl call to /api/chat returned 'Budget has been exceeded' via litellm — but subsequent UI call streamed a real response, so chat may be intermittent/rate-related; (2) chat message rendering shows duplicated/interleaved text (e.g. 'Hello! I'm gladHello! I'm glad you reached out.you reached out.') suggesting incorrect delta accumulation in AIChat.jsx.",
+  "tested_scope": ["backend", "frontend", "integration"],
+  "passed": [
+    "GET /api/ -> 200 {status:ok}",
+    "POST /api/appointments -> 200 with id + status='pending'",
+    "POST /api/contact -> 200 with saved doc",
+    "POST /api/newsletter -> 200 first, 400 duplicate",
+    "SSE /api/chat format correct (data: frames + event: done + [DONE])",
+    "Homepage loads, hero + all 3 hero buttons visible",
+    "Appointment flow: dept -> next -> next -> date/time -> details -> submit -> success screen -> close",
+    "Contact form: submit succeeds, fields cleared, sonner toast shown",
+    "Newsletter form: submit succeeds, toast shown",
+    "AI chat: sheet opens, streamed response arrives from Claude"
+  ],
+  "failed": [
+    {
+      "area": "backend/chat",
+      "issue": "POST /api/chat streamed error 'litellm.BadRequestError: OpenAIException - Budget has been exceeded! Current cost: 0.0, Max budget: 0.0' on direct curl call. UI call afterwards succeeded, so behavior is inconsistent. Possible EMERGENT_LLM_KEY budget/quota issue that could re-appear.",
+      "evidence": "curl -N POST /api/chat returned: 'data: [error] Failed to start streaming completion: litellm.BadRequestError: OpenAIException - Budget has been exceeded!'",
+      "priority": "HIGH"
+    },
+    {
+      "area": "frontend/AIChat",
+      "issue": "Assistant message rendering shows duplicated/interleaved text tokens (e.g. 'Hello! I\\'m gladHello! I\\'m gladyou reached out.you reached out.'). Delta chunks appear to be appended to two message states or concatenated twice.",
+      "evidence": "Screenshot of chat sheet after sending 'Hello, which department for chest pain?' shows every phrase repeated back-to-back within the assistant bubble.",
+      "priority": "HIGH"
+    },
+    {
+      "area": "frontend/a11y",
+      "issue": "Radix DialogContent missing Description / aria-describedby (console warning). Cosmetic accessibility warning.",
+      "evidence": "Console warning: 'Missing Description or aria-describedby={undefined} for {DialogContent}.'",
+      "priority": "LOW"
+    }
+  ],
+  "action_items": [
+    "Investigate EMERGENT_LLM_KEY budget configuration — /api/chat streamed a budget-exceeded error on direct curl; confirm key has quota and streaming is stable.",
+    "Fix AIChat.jsx delta accumulation logic — assistant text is being duplicated in the rendered bubble; likely an issue with how SSE 'data:' chunks are appended (double-appended or race between state updates).",
+    "(Optional) Add DialogDescription or aria-describedby to Dialog/Sheet components to clear a11y warnings."
+  ],
+  "success_rate": {"backend": "80%", "frontend": "90%"},
+  "retest_needed": true,
+  "full_testing_deferred": true
+}
