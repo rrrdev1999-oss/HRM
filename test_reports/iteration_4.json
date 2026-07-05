@@ -1,0 +1,30 @@
+{
+  "summary": "Verified the demo-account login bug fix on /login page. All 4 demo quick-buttons (hospital-admin, doctor, receptionist, patient) successfully sign in and navigate to /app/dashboard. Manual form login and invalid credentials error flow also verified. Sidebar user card + role labels rendered correctly for all roles. Bug is FIXED.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "login/page.tsx: uses window.location.href for hard-navigation on success — pragmatic fix for NextAuth v5 SessionProvider race; acceptable given known issues but consider await getSession() + router.refresh() long-term.",
+    "A benign ClientFetchError from next-auth SessionProvider appears in console on /login page load; does not affect functionality (login flow completes end-to-end)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (skipped per request)", "frontend": "100%"},
+  "test_credentials": "hospital@hms.com / Hospital@123 (tenant_admin), doctor@hms.com / Doctor@123, reception@hms.com / Reception@123, patient@hms.com / Patient@123 — all verified working",
+  "seed_data_creation": "None — /api/setup POST is auto-triggered by login flow to seed demo accounts",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Bug fix for demo-login buttons verified in iteration_4. All 6 scenarios passed: 4 demo buttons + manual form login + invalid-credentials error banner. Session cookies persist across navigation — KPI cards (kpi-patients, kpi-appts, kpi-consults, kpi-revenue), chart-activity, chart-departments all render on /app/dashboard for every role. Sidebar user card shows correct name (Dr. Rajesh Kapoor / Priya / Anita Verma / Amit Patel) and role label (Admin / Doctor / Reception / Patient). Note: to test multiple logins sequentially, must call context.clear_cookies() between attempts, otherwise middleware redirects back to /app/dashboard.",
+  "test_results_detail": {
+    "demo-login-hospital-admin": "PASS — lands on /app/dashboard, KPIs+charts present, 'Dr. Rajesh Kapoor' + 'Admin' visible",
+    "demo-login-doctor": "PASS — 'Priya' + 'Doctor' visible",
+    "demo-login-receptionist": "PASS — 'Anita' + 'Reception' visible",
+    "demo-login-patient": "PASS — 'Amit' + 'Patient' visible",
+    "manual-form-login": "PASS — hospital@hms.com / Hospital@123 → /app/dashboard",
+    "invalid-credentials": "PASS — data-testid='login-error' banner shows 'Invalid email or password', stays on /login"
+  }
+}

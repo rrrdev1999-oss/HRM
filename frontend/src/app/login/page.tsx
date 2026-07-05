@@ -36,13 +36,17 @@ export default function Login() {
     // Ensure demo data exists
     await fetch("/api/setup", { method: "POST" }).catch(() => {});
     const res = await signIn("credentials", {
-      email: data.email, password: data.password, redirect: false,
+      email: data.email, password: data.password,
+      redirect: false, callbackUrl: "/app/dashboard",
     });
     setLoading(false);
-    if (res?.error) { setErr("Invalid email or password"); return; }
+    if (!res || res.error || res.ok === false) {
+      setErr("Invalid email or password");
+      return;
+    }
     toast.success("Welcome back!");
-    router.push("/app/dashboard");
-    router.refresh();
+    // Force a full navigation so the server session is picked up
+    window.location.href = res.url ?? "/app/dashboard";
   };
 
   const quick = async (acc: typeof DEMO[number]) => {
