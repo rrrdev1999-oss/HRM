@@ -41,12 +41,59 @@ export const patients = pgTable("patients", {
   phone: text("phone"),
   email: text("email"),
   address: text("address"),
+  city: text("city"),
+  state: text("state"),
+  pincode: text("pincode"),
   bloodGroup: text("blood_group"),
   allergies: jsonb("allergies").$type<string[]>().notNull().default([]),
-  emergencyContact: text("emergency_contact"),
+  medicalHistory: text("medical_history"),
+  currentMedications: jsonb("current_medications").$type<string[]>().notNull().default([]),
+  familyHistory: text("family_history"),
+  immunizations: jsonb("immunizations").$type<Array<{ name: string; date: string }>>().notNull().default([]),
+  emergencyContactName: text("emergency_contact_name"),
+  emergencyContactPhone: text("emergency_contact_phone"),
+  emergencyContactRelation: text("emergency_contact_relation"),
+  insuranceProvider: text("insurance_provider"),
+  insuranceNumber: text("insurance_number"),
   insurance: text("insurance"),
+  photoUrl: text("photo_url"),
+  notes: text("notes"),
+  primaryDoctorId: uuid("primary_doctor_id").references(() => users.id, { onDelete: "set null" }),
+  status: text("status").notNull().default("active"), // active | inactive | deceased
   createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (t) => ({ tenantMrn: unique().on(t.tenantId, t.mrn) }));
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => ({
+  tenantMrn: unique().on(t.tenantId, t.mrn),
+  nameIdx: index("patients_name_idx").on(t.tenantId, t.name),
+  statusIdx: index("patients_status_idx").on(t.tenantId, t.status),
+}));
+
+export const patientDocuments = pgTable("patient_documents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  patientId: uuid("patient_id").notNull().references(() => patients.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  category: text("category").notNull().default("other"), // report | scan | prescription | insurance | other
+  mimeType: text("mime_type"),
+  size: integer("size"),
+  dataUrl: text("data_url").notNull(), // base64 data URL (stored inline for MVP; production would use object storage)
+  uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const patientTimeline = pgTable("patient_timeline", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  patientId: uuid("patient_id").notNull().references(() => patients.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // registered | consultation | appointment | prescription | lab | radiology | payment | note | status_change | document
+  title: text("title").notNull(),
+  detail: text("detail"),
+  refId: uuid("ref_id"),
+  actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+  actorName: text("actor_name"),
+  meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
+  at: timestamp("at").notNull().defaultNow(),
+}, (t) => ({ patientAtIdx: index("timeline_patient_at_idx").on(t.patientId, t.at) }));
 
 export const mrnCounters = pgTable("mrn_counters", {
   tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),

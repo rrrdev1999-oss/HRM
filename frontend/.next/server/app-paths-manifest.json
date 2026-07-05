@@ -1,11 +1,9 @@
 {
   "/api/auth/[...nextauth]/route": "app/api/auth/[...nextauth]/route.js",
-  "/api/setup/route": "app/api/setup/route.js",
-  "/api/dashboard/stats/route": "app/api/dashboard/stats/route.js",
-  "/_not-found/page": "app/_not-found/page.js",
-  "/page": "app/page.js",
+  "/api/patients/export/route": "app/api/patients/export/route.js",
   "/register/page": "app/register/page.js",
   "/login/page": "app/login/page.js",
-  "/app/consultations/new/page": "app/app/consultations/new/page.js",
-  "/app/dashboard/page": "app/app/dashboard/page.js"
+  "/app/dashboard/page": "app/app/dashboard/page.js",
+  "/app/patients/page": "app/app/patients/page.js",
+  "/app/audit/page": "app/app/audit/page.js"
 }
