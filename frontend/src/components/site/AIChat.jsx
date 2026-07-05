@@ -45,23 +45,24 @@ export default function AIChat({ open, onOpenChange }) {
         message: msg,
         onDelta: (delta) => {
           setMessages((m) => {
-            const arr = [...m];
-            const last = arr[arr.length - 1];
-            if (last?.role === "assistant") last.content += delta;
-            return arr;
+            const last = m[m.length - 1];
+            if (!last || last.role !== "assistant") return m;
+            const updated = { ...last, content: last.content + delta };
+            return [...m.slice(0, -1), updated];
           });
         },
         onDone: () => setBusy(false),
       });
     } catch (e) {
       setMessages((m) => {
-        const arr = [...m];
-        arr[arr.length - 1] = {
+        const last = m[m.length - 1];
+        const errMsg = {
           role: "assistant",
           content:
             "Sorry, I couldn't reach the server. For urgent help, please call +91 93345 00482.",
         };
-        return arr;
+        if (last?.role === "assistant") return [...m.slice(0, -1), errMsg];
+        return [...m, errMsg];
       });
       setBusy(false);
     }

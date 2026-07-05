@@ -30,19 +30,25 @@ export async function streamChat({ sessionId, message, onDelta, onDone }) {
     const parts = buffer.split("\n\n");
     buffer = parts.pop() || "";
     for (const chunk of parts) {
-      const line = chunk.trim();
-      if (!line) continue;
-      if (line.startsWith("event: done")) {
-        onDone?.();
-        continue;
-      }
-      if (line.startsWith("data:")) {
-        const data = line.slice(5).trimStart();
-        if (data === "[DONE]") {
-          onDone?.();
-        } else {
-          onDelta?.(data);
+      if (!chunk) continue;
+      // A frame may have multiple lines like "event: X\ndata: Y"
+      const lines = chunk.split("\n");
+      let dataParts = [];
+      let isDone = false;
+      for (const raw of lines) {
+        if (raw.startsWith("event:")) {
+          if (raw.slice(6).trim() === "done") isDone = true;
+        } else if (raw.startsWith("data:")) {
+          let d = raw.slice(5);
+          if (d.startsWith(" ")) d = d.slice(1);
+          dataParts.push(d);
         }
+      }
+      const data = dataParts.join("\n");
+      if (data === "[DONE]" || isDone) {
+        onDone?.();
+      } else if (data.length > 0) {
+        onDelta?.(data);
       }
     }
   }
