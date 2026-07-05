@@ -25,7 +25,7 @@ export async function POST(req: Request) {
     requireRole(user, "tenant_admin");
     const body = await req.json();
     const p = schema.safeParse(body);
-    if (!p.success) return NextResponse.json({ error: p.error.errors[0]?.message }, { status: 400 });
+    if (!p.success) return NextResponse.json({ error: p.error.issues[0]?.message }, { status: 400 });
     const [row] = await db.insert(services).values({
       tenantId: user.tenantId!, name: p.data.name, category: p.data.category, price: p.data.price,
     }).returning();

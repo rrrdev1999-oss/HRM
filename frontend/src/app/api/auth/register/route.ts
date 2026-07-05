@@ -17,7 +17,7 @@ const schema = z.object({
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const parsed = schema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.errors[0]?.message }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
   const email = parsed.data.email.toLowerCase().trim();
   const [existing] = await db.select().from(users).where(eq(users.email, email)).limit(1);
   if (existing) return NextResponse.json({ error: "Email already registered" }, { status: 400 });

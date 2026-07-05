@@ -49,7 +49,7 @@ export async function POST(req: Request) {
     if (!user.tenantId) return NextResponse.json({ error: "No tenant" }, { status: 400 });
     const body = await req.json();
     const parsed = schema.safeParse(body);
-    if (!parsed.success) return NextResponse.json({ error: parsed.error.errors[0]?.message }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
     const subtotal = parsed.data.items.reduce((s, i) => s + i.qty * i.unit_price, 0);
     const tax = subtotal * (parsed.data.tax_percent / 100);
     const total = Math.round((subtotal + tax - parsed.data.discount) * 100) / 100;

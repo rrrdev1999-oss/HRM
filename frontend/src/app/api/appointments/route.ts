@@ -62,7 +62,7 @@ export async function POST(req: Request) {
     if (!user.tenantId) return NextResponse.json({ error: "No tenant" }, { status: 400 });
     const body = await req.json();
     const parsed = schema.safeParse(body);
-    if (!parsed.success) return NextResponse.json({ error: parsed.error.errors[0]?.message }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
 
     // Compute token for the day
     const scheduled = new Date(parsed.data.scheduled_at);
