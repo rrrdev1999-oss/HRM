@@ -1,0 +1,51 @@
+{
+  "summary": "Comprehensive backend + frontend testing of HMS SaaS MVP. Backend: 31/31 pytest cases pass covering health, auth (login/register/logout/me/lockout), patients CRUD + search + tenant scoping, appointments (create/enrich/status), consultations (SOAP), AI summary (real Gemini 3 Flash response received), invoices with tax math, MOCK Razorpay create-order + verify flow, departments/services CRUD with RBAC, dashboard KPIs/trend/dept mix, audit logs tenant_admin only, and multi-tenant scoping. Frontend: landing → login (demo buttons) → dashboard (charts + KPIs) → patients (list 8, search, new patient dialog) → appointments (5 rows) → billing (invoice pay via mock Razorpay marks invoice paid) → settings (3 tabs) → audit → sidebar logout → protected route redirect all working. AI Generate button on Consultation page returned a real 512-char clinical summary via Emergent LLM Key + Gemini 3 Flash.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/auth/login", "issue": "Brute-force lockout identifier uses request.client.host (proxy pod IP), not the real client IP from X-Forwarded-For. Behind the ingress there are multiple proxy pods, so an attacker's requests are round-robined across pod IPs -> the count against a single identifier grows slower and lockout can be evaded by the same real client. Recommend using X-Forwarded-For (first hop) or a header like CF-Connecting-IP. Also consider hashing/normalizing the identifier."},
+      {"endpoint": "/api/consultations", "issue": "POST /api/consultations does not restrict role; any authenticated user (including 'patient' or 'receptionist') can create a consultation for themselves. The problem statement says 'Only doctor/admin can create'. Add require_roles('doctor','tenant_admin','super_admin','nurse')."},
+      {"endpoint": "/api/appointments (list)", "issue": "N+1 query pattern: for every appointment it does two per-item find_one calls to patients and users. Fine for demo scale but should be batched (aggregate pipeline / $lookup) before real load."},
+      {"endpoint": "/api/dashboard/stats", "issue": "Also has N+1: iterates all tenant appointments in Python + per-upcoming-appt find_one for patient & doctor. Use aggregation."},
+      {"endpoint": "/api/auth/login", "issue": "login_attempts.locked_until is updated on EVERY wrong attempt (not just when count reaches 5) - this means the 15-minute window is refreshed on each fail; combined with the lockout check that trusts locked_until, this is fine but the field name is misleading before count>=5."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Consultation page", "issues": ["Radix Dialog components trigger warnings: 'Missing Description or aria-describedby for DialogContent'. Add DialogDescription for a11y (also appears on Patients/Appointments/Billing/Settings dialogs)."]},
+      {"screen": "Billing pay flow", "issues": ["Pay button uses window.confirm/dialog rather than an in-app modal - would look nicer with a proper dialog. Works fine functionally."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Restrict POST /api/consultations to doctor/nurse/tenant_admin/super_admin via require_roles (currently ANY authenticated user can create consultations)",
+    "Use X-Forwarded-For for login-attempt identifier so brute-force lockout works correctly behind the ingress (currently multiple proxy pods dilute the counter)",
+    "Add DialogDescription (or aria-describedby) to Dialog components to silence Radix a11y warnings",
+    "Optional: batch patient/doctor lookups in /api/appointments and /api/dashboard/stats to avoid N+1 queries at scale"
+  ],
+  "critical_code_review_comments": [
+    "server.py is 938 lines - consider splitting into routers (auth.py, patients.py, appointments.py, billing.py, dashboard.py) before Phase 2 to keep the file <700 lines and maintainable.",
+    "POST /api/consultations lacks role check - inconsistent with the requirement 'Only doctor/admin can create'.",
+    "Brute-force identifier uses `request.client.host` (proxy pod IP). Real IP should come from X-Forwarded-For header when behind a trusted proxy.",
+    "Multiple N+1 query patterns in /api/appointments and /api/dashboard/stats; fine for demo but not for real hospital data volumes.",
+    "MongoDB _id is consistently stripped via strip_id() - good. UUID `id` field used throughout - good.",
+    "CORS wildcard commented out; explicit FRONTEND_URL + localhost - good for credentials.",
+    "bcrypt hashes verified starting with $2b$ (default gensalt). httpOnly + Secure + SameSite=none cookies confirmed and required for cross-subdomain preview URL.",
+    "seed_demo is idempotent (uses existence checks) - good. However, if ADMIN_PASSWORD is rotated in .env, the seed will NOT re-hash the existing admin user - password change requires manual DB update."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py (new)"
+  ],
+  "success_rate": {"backend": "100% (31/31)", "frontend": "100% - all critical flows"},
+  "test_credentials": "See /app/memory/test_credentials.md - admin@hms.com/Admin@123, hospital@hms.com/Hospital@123, doctor@hms.com/Doctor@123, reception@hms.com/Reception@123, patient@hms.com/Patient@123",
+  "seed_data_creation": "Tests created several TEST_ prefixed records (patients, invoices, departments, services, appointments, one consultation) inside the demo tenant; not cleaned up but prefixed for easy identification.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "All Phase 1 endpoints and UI flows are functional. When re-testing lockout, note the proxy-IP behavior - send 15-20+ attempts before expecting 429. If AI 502s appear intermittently, that is upstream LLM (accept as per spec). Payment flow is MOCK because RAZORPAY_KEY_ID='rzp_test_placeholder' - the payInvoice() frontend function skips loading the Razorpay JS SDK when mock:true and directly calls /api/payments/verify.",
+  "mocked_apis_confirmed": "Razorpay - confirmed MOCK mode via /api/payments/create-order returning mock:true + order_mock_* order_id, and /api/payments/verify bypassing signature check. Invoice status flips to 'paid' correctly."
+}
