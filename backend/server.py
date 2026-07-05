@@ -446,7 +446,8 @@ async def list_consultations(patient_id: Optional[str] = None,
     return [strip_id(x) for x in items]
 
 @api_router.post("/consultations")
-async def create_consultation(payload: ConsultationIn, user: dict = Depends(get_current_user)):
+async def create_consultation(payload: ConsultationIn,
+                              user: dict = Depends(require_roles("doctor", "nurse", "tenant_admin", "super_admin"))):
     doc = {"id": new_id(), "tenant_id": user["tenant_id"],
            "doctor_id": user["id"], "doctor_name": user["name"],
            **payload.model_dump(),
