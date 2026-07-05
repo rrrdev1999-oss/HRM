@@ -1,0 +1,115 @@
+{
+  "theme": "light",
+  "archetype": "1 (Organic & Trusting Medical)",
+  "colors": {
+    "primary": "#0057B8",
+    "secondary": "#16A34A",
+    "accent": "#38BDF8",
+    "emergency": "#DC2626",
+    "background_light": "#F8FAFC",
+    "surface_light": "#FFFFFF",
+    "text_dark": "#0F172A",
+    "text_muted": "#64748B",
+    "border_light": "#E2E8F0",
+    "dark_mode": {
+      "background": "#0F172A",
+      "surface": "#1E293B",
+      "text": "#F8FAFC",
+      "text_muted": "#94A3B8",
+      "border": "#334155"
+    }
+  },
+  "typography": {
+    "headings": {
+      "font": "Poppins",
+      "styles": "tracking-tight font-semibold text-slate-900 dark:text-white"
+    },
+    "body": {
+      "font": "Inter",
+      "styles": "leading-relaxed text-slate-600 dark:text-slate-300"
+    }
+  },
+  "layout": {
+    "spacing": "Generous spacing. Use p-8 to p-16 for main sections. Bento-grid layout for statistics and facilities.",
+    "container": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
+    "border_radius": "rounded-2xl for large cards, rounded-xl for smaller widgets, rounded-full for buttons"
+  },
+  "components": {
+    "top_bar": {
+      "style": "bg-slate-900 text-white text-sm py-2 px-4 flex justify-between items-center. Emergency contact highlighted in red."
+    },
+    "navigation": {
+      "style": "Sticky top-0 z-50 with crystal glassmorphism (bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800). Must include Dark Mode toggle."
+    },
+    "hero": {
+      "style": "Full width image (80vh) with left-to-right gradient overlay (bg-gradient-to-r from-slate-900/90 via-slate-900/50 to-transparent) for text contrast.",
+      "floating_cards": "3 action cards (Book Appointment, Emergency, Find Doctor) overlapping the bottom edge of the hero image, using glassmorphism or solid white cards."
+    },
+    "cards": {
+      "style": "Flat background, 1px subtle border (border-slate-200 dark:border-slate-700). Hover: shadow-xl, -translate-y-1, border-primary/30 transition-all duration-300."
+    },
+    "buttons": {
+      "primary": "bg-[#0057B8] text-white hover:bg-[#0057B8]/90 transition-colors shadow-sm",
+      "secondary": "bg-[#16A34A] text-white hover:bg-[#16A34A]/90 transition-colors",
+      "emergency": "bg-[#DC2626] text-white hover:bg-red-700 animate-pulse"
+    },
+    "floating_widgets": {
+      "ai_chat": "Bottom right floating button, brand accent color, pulsing.",
+      "whatsapp": "Bottom left floating button, green color."
+    }
+  },
+  "motion": {
+    "scroll": "Staggered fade-up animations for grid items (Departments, Facilities) using framer-motion.",
+    "counters": "Animated number counters for statistics section (Patients, Surgeries, etc)."
+  },
+  "media": {
+    "hero_image": {
+      "url": "https://images.pexels.com/photos/668300/pexels-photo-668300.jpeg",
+      "alt": "Modern hospital building exterior"
+    },
+    "emergency_section": {
+      "url": "https://images.pexels.com/photos/263402/pexels-photo-263402.jpeg",
+      "alt": "Emergency room entrance"
+    },
+    "doctors": [
+      {
+        "url": "https://images.pexels.com/photos/19438563/pexels-photo-19438563.jpeg",
+        "alt": "Dr. Sharma - Senior Cardiologist"
+      },
+      {
+        "url": "https://images.pexels.com/photos/5888168/pexels-photo-5888168.jpeg",
+        "alt": "Dr. Verma - Neurologist"
+      }
+    ],
+    "facilities": [
+      {
+        "url": "https://images.unsplash.com/photo-1778151270757-f3793f65e2de",
+        "alt": "Advanced Intensive Care Unit (ICU)"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1734094546615-045bf5f7ea0e",
+        "alt": "State-of-the-art Operation Theater"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1666214280352-db292c05fd80",
+        "alt": "Latest MRI Scanner"
+      }
+    ]
+  },
+  "accessibility": {
+    "contrast": "Ensure white text over images uses text-shadow or gradient underlays. Test contrast for all buttons.",
+    "testing": "CRITICAL: All interactive and key informational elements MUST include a 'data-testid' attribute (e.g., data-testid='hero-book-btn')."
+  },
+  "instructions_to_main_agent": [
+    "Build a premium, responsive multi-page style layout (can be a single page with smooth scroll sections) for IT Memorial Hospital.",
+    "Include a sticky navigation with an emergency top-bar.",
+    "Use framer-motion for hero reveal, staggered grid loading, and animated number counters in the statistics section.",
+    "Build a 20+ item Departments grid using Lucide React icons.",
+    "Create a multi-step Appointment Booking flow (Department -> Doctor -> Date -> Time -> Info) using Shadcn components (Dialog/Form).",
+    "Integrate Shadcn primitives (Accordion for FAQ, Carousel for Testimonials, Dialog for Lightbox Gallery).",
+    "Implement a Patient Journey timeline vertically.",
+    "Ensure the entire app supports a Dark Mode toggle (use Tailwind 'dark:' variants).",
+    "Do NOT use generic placeholders for images, rely ENTIRELY on the provided media URLs.",
+    "Append 'data-testid' to all form fields, buttons, and navigable elements."
+  ]
+}
